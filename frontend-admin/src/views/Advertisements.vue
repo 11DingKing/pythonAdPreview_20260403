@@ -60,15 +60,16 @@
     </div>
 
     <!-- 广告列表 -->
-    <div class="ad-grid" v-if="filteredAds.length" v-loading="loading">
+    <div class="ad-grid" v-if="displayAds.length" v-loading="loading">
       <!-- 排序模式 -->
       <Sortable
-        :list="filteredAds"
+        :list="sortableAds"
         v-if="sortMode"
         item-key="id"
         :options="sortOptions"
         tag="div"
         class="sortable-grid"
+        @update="handleSortUpdate"
       >
         <template #item="{ element: ad, index }">
           <div class="ad-card sort-mode-card">
@@ -108,7 +109,7 @@
       <template v-else>
         <div
           class="ad-card normal-card"
-          v-for="(ad, index) in filteredAds"
+          v-for="(ad, index) in displayAds"
           :key="ad.id"
         >
           <div class="card-header">
@@ -344,7 +345,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from "vue";
+import { ref, reactive, computed, onMounted, watch } from "vue";
 import { departmentApi, advertisementApi, sortHistoryApi } from "../api";
 import { ElMessage } from "element-plus";
 import { Sortable } from "sortablejs-vue3";
@@ -364,6 +365,7 @@ const editId = ref(null);
 const sortMode = ref(false);
 const savingSort = ref(false);
 const originalAds = ref([]);
+const sortableAds = ref([]);
 
 const sortOptions = {
   handle: ".drag-handle",
@@ -415,6 +417,14 @@ const filteredAds = computed(() => {
     result = result.filter((ad) => ad.department_id === filterDepartment.value);
   }
   return result;
+});
+
+// 显示用的广告列表
+const displayAds = computed(() => {
+  if (sortMode.value) {
+    return sortableAds.value;
+  }
+  return filteredAds.value;
 });
 
 async function fetchData() {
@@ -526,36 +536,46 @@ function enterSortMode() {
     ElMessage.warning("至少需要2个广告才能排序");
     return;
   }
+  // 深拷贝当前过滤后的广告列表到 sortableAds
   originalAds.value = JSON.parse(JSON.stringify(filteredAds.value));
+  sortableAds.value = JSON.parse(JSON.stringify(filteredAds.value));
   sortMode.value = true;
 }
 
 function cancelSortMode() {
   sortMode.value = false;
-  fetchData();
+  sortableAds.value = [];
+  originalAds.value = [];
+}
+
+function handleSortUpdate(evt) {
+  // 排序更新时触发，sortableAds 已经被 Sortable 组件修改
 }
 
 async function saveSortOrder() {
-  if (filteredAds.value.length === 0) {
+  if (sortableAds.value.length === 0) {
     sortMode.value = false;
     return;
   }
 
-  const hasChanged = filteredAds.value.some((ad, index) => {
+  // 检查是否有变化
+  const hasChanged = sortableAds.value.some((ad, index) => {
     return originalAds.value[index]?.id !== ad.id;
   });
 
   if (!hasChanged) {
     ElMessage.info("顺序未发生变化");
     sortMode.value = false;
+    sortableAds.value = [];
+    originalAds.value = [];
     return;
   }
 
   savingSort.value = true;
   try {
-    const adIds = filteredAds.value.map((ad) => ad.id);
+    const adIds = sortableAds.value.map((ad) => ad.id);
     const departmentId =
-      filterDepartment.value || filteredAds.value[0]?.department_id;
+      filterDepartment.value || sortableAds.value[0]?.department_id;
 
     await advertisementApi.reorder({
       department_id: departmentId,
@@ -564,6 +584,8 @@ async function saveSortOrder() {
 
     ElMessage.success("排序保存成功");
     sortMode.value = false;
+    sortableAds.value = [];
+    originalAds.value = [];
     fetchData();
   } catch (e) {
     console.error(e);
