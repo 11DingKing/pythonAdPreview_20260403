@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from app.core.config import settings
 from app.core.database import init_db, AsyncSessionLocal
 from app.core.logger import logger
-from app.api import auth, department, advertisement, config, display
+from app.api import auth, department, advertisement, config, display, sort_history
 from app.services.user_service import UserService
 from app.services.department_service import DepartmentService
 
@@ -68,6 +68,7 @@ app.include_router(department.router)
 app.include_router(advertisement.router)
 app.include_router(config.router)
 app.include_router(display.router)
+app.include_router(sort_history.router)
 
 # 静态文件服务
 os.makedirs(settings.UPLOAD_DIR, exist_ok=True)

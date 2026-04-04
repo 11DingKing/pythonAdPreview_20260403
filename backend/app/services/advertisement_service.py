@@ -1,6 +1,6 @@
 import os
 import uuid
-from typing import List, Optional
+from typing import List, Optional, Dict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -11,6 +11,7 @@ from app.models.department import Department
 from app.schemas.advertisement import AdvertisementCreate, AdvertisementUpdate
 from app.core.config import settings
 from app.core.logger import log_operation
+from app.services.sort_history_service import SortHistoryService
 
 
 class AdvertisementService:
@@ -112,3 +113,55 @@ class AdvertisementService:
             ).order_by(Advertisement.sort_order, Advertisement.id)
         )
         return result.scalars().all()
+    
+    async def reorder(
+        self,
+        department_id: int,
+        ad_ids: List[int],
+        operator_id: int,
+        operator_name: str
+    ) -> Dict:
+        """重新排序广告"""
+        # 获取当前部门的所有广告
+        current_ads = await self.get_all(department_id, include_inactive=True)
+        current_ads_dict = {ad.id: ad for ad in current_ads}
+        
+        # 记录原始位置
+        original_positions = {}
+        for idx, ad in enumerate(current_ads):
+            original_positions[ad.id] = idx + 1
+        
+        # 更新排序
+        sort_history_service = SortHistoryService(self.db)
+        
+        for new_idx, ad_id in enumerate(ad_ids):
+            if ad_id in current_ads_dict:
+                ad = current_ads_dict[ad_id]
+                old_position = original_positions.get(ad_id, 0)
+                new_position = new_idx + 1
+                
+                # 只有位置变化时才记录日志
+                if old_position != new_position:
+                    ad.sort_order = new_idx
+                    
+                    # 记录排序历史
+                    await sort_history_service.create(
+                        department_id=department_id,
+                        advertisement_id=ad_id,
+                        advertisement_title=ad.title,
+                        old_position=old_position,
+                        new_position=new_position,
+                        operator_id=operator_id,
+                        operator_name=operator_name
+                    )
+        
+        await self.db.commit()
+        
+        log_operation(
+            "批量排序",
+            "广告管理",
+            f"部门ID: {department_id}, 共 {len(ad_ids)} 个广告",
+            operator_name
+        )
+        
+        return {"success": True, "count": len(ad_ids)}

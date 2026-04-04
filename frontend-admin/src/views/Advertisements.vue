@@ -3,11 +3,12 @@
     <div class="page-header">
       <h2>广告管理</h2>
       <div class="header-actions">
-        <el-select 
-          v-model="filterDepartment" 
-          placeholder="全部部门" 
-          clearable 
+        <el-select
+          v-model="filterDepartment"
+          placeholder="全部部门"
+          clearable
           style="width: 160px"
+          @change="handleDepartmentChange"
         >
           <el-option
             v-for="dept in departments"
@@ -16,64 +17,137 @@
             :value="dept.id"
           />
         </el-select>
+        <el-button type="primary" @click="openSortHistoryDialog">
+          <el-icon><Clock /></el-icon>
+          排序历史
+        </el-button>
         <el-button type="primary" @click="openDialog()">
           <el-icon><Plus /></el-icon>
           新建广告
         </el-button>
       </div>
     </div>
-    
+
+    <!-- 排序模式提示 -->
+    <div v-if="sortMode" class="sort-mode-tip">
+      <el-icon class="tip-icon"><InfoFilled /></el-icon>
+      <span>拖拽卡片调整顺序，完成后点击"保存排序"</span>
+      <el-button
+        type="primary"
+        size="small"
+        @click="saveSortOrder"
+        :loading="savingSort"
+      >
+        <el-icon><Check /></el-icon>
+        保存排序
+      </el-button>
+      <el-button size="small" @click="cancelSortMode"> 取消 </el-button>
+    </div>
+
     <!-- 广告列表 -->
     <div class="ad-grid" v-if="filteredAds.length" v-loading="loading">
-      <div 
-        class="ad-card" 
-        v-for="ad in filteredAds" 
-        :key="ad.id"
+      <Sortable
+        :list="filteredAds"
+        v-if="sortMode"
+        item-key="id"
+        :options="sortOptions"
+        @update="onSortUpdate"
+        @start="onDragStart"
+        @end="onDragEnd"
       >
-        <div class="ad-image" :style="{ aspectRatio: ad.aspect_ratio.replace(':', '/') }">
-          <el-image 
-            :src="ad.image_path" 
-            :preview-src-list="[ad.image_path]"
-            preview-teleported
-            fit="contain"
-          />
-          <div class="ad-ratio">{{ ad.aspect_ratio }}</div>
-          <div class="ad-status" :class="{ active: ad.is_active }">
-            {{ ad.is_active ? '启用' : '禁用' }}
+        <template #item="{ element: ad, index }">
+          <div class="ad-card sort-mode">
+            <div class="drag-handle">
+              <el-icon><Rank /></el-icon>
+              <span class="sort-number">{{ index + 1 }}</span>
+            </div>
+            <div
+              class="ad-image"
+              :style="{ aspectRatio: ad.aspect_ratio.replace(':', '/') }"
+            >
+              <el-image
+                :src="ad.image_path"
+                :preview-src-list="[ad.image_path]"
+                preview-teleported
+                fit="contain"
+              />
+              <div class="ad-ratio">{{ ad.aspect_ratio }}</div>
+              <div class="ad-status" :class="{ active: ad.is_active }">
+                {{ ad.is_active ? "启用" : "禁用" }}
+              </div>
+            </div>
+            <div class="ad-content">
+              <h4 class="ad-title">{{ ad.title }}</h4>
+              <div class="ad-meta">
+                <span class="ad-dept">
+                  <el-icon><OfficeBuilding /></el-icon>
+                  {{ ad.department_name }}
+                </span>
+              </div>
+            </div>
           </div>
-        </div>
-        <div class="ad-content">
-          <h4 class="ad-title">{{ ad.title }}</h4>
-          <div class="ad-meta">
-            <span class="ad-dept">
-              <el-icon><OfficeBuilding /></el-icon>
-              {{ ad.department_name }}
-            </span>
-            <span class="ad-sort">排序: {{ ad.sort_order }}</span>
-          </div>
-        </div>
-        <div class="ad-actions">
-          <el-button type="primary" link @click="openDialog(ad)">
-            <el-icon><Edit /></el-icon>
-            编辑
-          </el-button>
-          <el-popconfirm
-            title="确定删除该广告吗？"
-            confirm-button-text="确定"
-            cancel-button-text="取消"
-            @confirm="handleDelete(ad.id)"
+        </template>
+      </Sortable>
+
+      <template v-else>
+        <div
+          class="ad-card"
+          v-for="(ad, index) in filteredAds"
+          :key="ad.id"
+          @dblclick="enterSortMode"
+        >
+          <div
+            class="ad-image"
+            :style="{ aspectRatio: ad.aspect_ratio.replace(':', '/') }"
           >
-            <template #reference>
-              <el-button type="danger" link>
-                <el-icon><Delete /></el-icon>
-                删除
-              </el-button>
-            </template>
-          </el-popconfirm>
+            <el-image
+              :src="ad.image_path"
+              :preview-src-list="[ad.image_path]"
+              preview-teleported
+              fit="contain"
+            />
+            <div class="ad-ratio">{{ ad.aspect_ratio }}</div>
+            <div class="ad-status" :class="{ active: ad.is_active }">
+              {{ ad.is_active ? "启用" : "禁用" }}
+            </div>
+            <div class="sort-indicator" @click.stop="enterSortMode">
+              <el-icon><Rank /></el-icon>
+              <span>{{ index + 1 }}</span>
+            </div>
+          </div>
+          <div class="ad-content">
+            <h4 class="ad-title">{{ ad.title }}</h4>
+            <div class="ad-meta">
+              <span class="ad-dept">
+                <el-icon><OfficeBuilding /></el-icon>
+                {{ ad.department_name }}
+              </span>
+              <span class="ad-sort">排序: {{ ad.sort_order }}</span>
+            </div>
+          </div>
+          <div class="ad-actions">
+            <el-button type="primary" link @click="openDialog(ad)">
+              <el-icon><Edit /></el-icon>
+              编辑
+            </el-button>
+            <el-popconfirm
+              title="确定删除该广告吗？"
+              confirm-button-text="确定"
+              cancel-button-text="取消"
+              @confirm="handleDelete(ad.id)"
+            >
+              <template #reference>
+                <el-button type="danger" link>
+                  <el-icon><Delete /></el-icon>
+                  删除
+                </el-button>
+              </template>
+            </el-popconfirm>
+          </div>
         </div>
-      </div>
+      </template>
     </div>
-    
+
     <!-- 空状态 -->
     <el-empty v-else-if="!loading" description="暂无广告数据">
       <el-button type="primary" @click="openDialog()">
@@ -81,7 +155,7 @@
         创建第一个广告
       </el-button>
     </el-empty>
-    
+
     <!-- 编辑弹窗 -->
     <el-dialog
       v-model="dialogVisible"
@@ -97,7 +171,11 @@
         class="dialog-form"
       >
         <el-form-item label="所属部门" prop="department_id">
-          <el-select v-model="form.department_id" placeholder="请选择部门" style="width: 100%">
+          <el-select
+            v-model="form.department_id"
+            placeholder="请选择部门"
+            style="width: 100%"
+          >
             <el-option
               v-for="dept in departments"
               :key="dept.id"
@@ -107,7 +185,12 @@
           </el-select>
         </el-form-item>
         <el-form-item label="广告标题" prop="title">
-          <el-input v-model="form.title" placeholder="请输入广告标题" maxlength="50" show-word-limit />
+          <el-input
+            v-model="form.title"
+            placeholder="请输入广告标题"
+            maxlength="50"
+            show-word-limit
+          />
         </el-form-item>
         <el-form-item label="广告图片" prop="image_path">
           <div class="upload-area">
@@ -117,8 +200,8 @@
               accept="image/*"
               :disabled="uploading"
             >
-              <div 
-                class="upload-trigger" 
+              <div
+                class="upload-trigger"
                 :class="{ 'has-image': form.image_path }"
                 :style="previewStyle"
               >
@@ -130,16 +213,18 @@
                 />
                 <div v-else class="upload-placeholder">
                   <el-icon :size="32" v-if="!uploading"><Upload /></el-icon>
-                  <el-icon :size="32" v-else class="is-loading"><Loading /></el-icon>
-                  <span>{{ uploading ? '上传中...' : '点击上传图片' }}</span>
+                  <el-icon :size="32" v-else class="is-loading"
+                    ><Loading
+                  /></el-icon>
+                  <span>{{ uploading ? "上传中..." : "点击上传图片" }}</span>
                   <span class="upload-hint">支持 JPG、PNG、GIF 格式</span>
                 </div>
               </div>
             </el-upload>
-            <el-button 
-              v-if="form.image_path" 
-              type="danger" 
-              link 
+            <el-button
+              v-if="form.image_path"
+              type="danger"
+              link
               @click="form.image_path = ''"
               class="remove-btn"
             >
@@ -161,94 +246,179 @@
           <div class="form-tip">数值越小排序越靠前</div>
         </el-form-item>
         <el-form-item label="状态" prop="is_active">
-          <el-switch 
-            v-model="form.is_active" 
-            active-text="启用" 
+          <el-switch
+            v-model="form.is_active"
+            active-text="启用"
             inactive-text="禁用"
           />
         </el-form-item>
       </el-form>
-      
+
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="submitting" @click="handleSubmit">
-          {{ isEdit ? '保存修改' : '创建广告' }}
+          {{ isEdit ? "保存修改" : "创建广告" }}
         </el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 排序历史弹窗 -->
+    <el-dialog
+      v-model="sortHistoryVisible"
+      title="排序历史"
+      width="700px"
+      destroy-on-close
+    >
+      <div class="sort-history-filter">
+        <el-select
+          v-model="historyFilterDepartment"
+          placeholder="全部部门"
+          clearable
+          style="width: 160px"
+          @change="fetchSortHistory"
+        >
+          <el-option
+            v-for="dept in departments"
+            :key="dept.id"
+            :label="dept.name"
+            :value="dept.id"
+          />
+        </el-select>
+      </div>
+
+      <div class="sort-history-list" v-loading="historyLoading">
+        <div v-if="sortHistory.length === 0" class="empty-history">
+          <el-empty description="暂无排序历史记录" />
+        </div>
+        <div v-else>
+          <div class="history-item" v-for="item in sortHistory" :key="item.id">
+            <div class="history-icon">
+              <el-icon><Rank /></el-icon>
+            </div>
+            <div class="history-content">
+              <div class="history-title">
+                <span class="ad-name">{{ item.advertisement_title }}</span>
+                <span class="position-change">
+                  从第 <span class="old-pos">{{ item.old_position }}</span> 位
+                  移到第 <span class="new-pos">{{ item.new_position }}</span> 位
+                </span>
+              </div>
+              <div class="history-meta">
+                <span class="operator">
+                  <el-icon><User /></el-icon>
+                  {{ item.operator_name }}
+                </span>
+                <span class="time">
+                  <el-icon><Clock /></el-icon>
+                  {{ formatTime(item.created_at) }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <template #footer>
+        <el-button @click="sortHistoryVisible = false">关闭</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
-import { departmentApi, advertisementApi } from '../api'
-import { ElMessage } from 'element-plus'
+import { ref, reactive, computed, onMounted, watch } from "vue";
+import { departmentApi, advertisementApi, sortHistoryApi } from "../api";
+import { ElMessage } from "element-plus";
+import { Sortable } from "sortablejs-vue3";
 
-const loading = ref(false)
-const uploading = ref(false)
-const departments = ref([])
-const advertisements = ref([])
-const filterDepartment = ref(null)
-const dialogVisible = ref(false)
-const isEdit = ref(false)
-const submitting = ref(false)
-const formRef = ref()
-const editId = ref(null)
+const loading = ref(false);
+const uploading = ref(false);
+const departments = ref([]);
+const advertisements = ref([]);
+const filterDepartment = ref(null);
+const dialogVisible = ref(false);
+const isEdit = ref(false);
+const submitting = ref(false);
+const formRef = ref();
+const editId = ref(null);
+
+// 排序模式相关
+const sortMode = ref(false);
+const savingSort = ref(false);
+const originalAds = ref([]);
+
+const sortOptions = {
+  handle: ".drag-handle",
+  ghostClass: "ghost",
+  chosenClass: "chosen",
+  animation: 150,
+};
+
+// 排序历史相关
+const sortHistoryVisible = ref(false);
+const sortHistory = ref([]);
+const historyLoading = ref(false);
+const historyFilterDepartment = ref(null);
 
 const previewStyle = computed(() => {
   const ratioMap = {
-    '16:9': '16/9',
-    '4:3': '4/3',
-    '1:1': '1/1',
-    '9:16': '9/16'
-  }
+    "16:9": "16/9",
+    "4:3": "4/3",
+    "1:1": "1/1",
+    "9:16": "9/16",
+  };
   return {
-    aspectRatio: ratioMap[form.aspect_ratio] || '16/9',
-    height: 'auto',
-    minHeight: '180px'
-  }
-})
+    aspectRatio: ratioMap[form.aspect_ratio] || "16/9",
+    height: "auto",
+    minHeight: "180px",
+  };
+});
 
 const form = reactive({
   department_id: null,
-  title: '',
-  image_path: '',
-  aspect_ratio: '16:9',
+  title: "",
+  image_path: "",
+  aspect_ratio: "16:9",
   sort_order: 0,
-  is_active: true
-})
+  is_active: true,
+});
 
 const rules = {
-  department_id: [{ required: true, message: '请选择部门', trigger: 'change' }],
-  title: [{ required: true, message: '请输入广告标题', trigger: 'blur' }],
-  image_path: [{ required: true, message: '请上传广告图片', trigger: 'change' }]
-}
+  department_id: [{ required: true, message: "请选择部门", trigger: "change" }],
+  title: [{ required: true, message: "请输入广告标题", trigger: "blur" }],
+  image_path: [
+    { required: true, message: "请上传广告图片", trigger: "change" },
+  ],
+};
 
 const filteredAds = computed(() => {
-  if (!filterDepartment.value) return advertisements.value
-  return advertisements.value.filter(ad => ad.department_id === filterDepartment.value)
-})
+  let result = advertisements.value;
+  if (filterDepartment.value) {
+    result = result.filter((ad) => ad.department_id === filterDepartment.value);
+  }
+  return result;
+});
 
 async function fetchData() {
-  loading.value = true
+  loading.value = true;
   try {
     const [deptRes, adRes] = await Promise.all([
       departmentApi.getList(),
-      advertisementApi.getList({ include_inactive: true })
-    ])
-    departments.value = deptRes.data
-    advertisements.value = adRes.data
+      advertisementApi.getList({ include_inactive: true }),
+    ]);
+    departments.value = deptRes.data;
+    advertisements.value = adRes.data;
   } catch (e) {
-    console.error(e)
+    console.error(e);
   } finally {
-    loading.value = false
+    loading.value = false;
   }
 }
 
 function openDialog(row = null) {
-  isEdit.value = !!row
-  editId.value = row?.id || null
-  
+  isEdit.value = !!row;
+  editId.value = row?.id || null;
+
   if (row) {
     Object.assign(form, {
       department_id: row.department_id,
@@ -256,69 +426,177 @@ function openDialog(row = null) {
       image_path: row.image_path,
       aspect_ratio: row.aspect_ratio,
       sort_order: row.sort_order,
-      is_active: row.is_active
-    })
+      is_active: row.is_active,
+    });
   } else {
     Object.assign(form, {
       department_id: null,
-      title: '',
-      image_path: '',
-      aspect_ratio: '16:9',
+      title: "",
+      image_path: "",
+      aspect_ratio: "16:9",
       sort_order: 0,
-      is_active: true
-    })
+      is_active: true,
+    });
   }
-  
-  dialogVisible.value = true
+
+  dialogVisible.value = true;
 }
 
 async function handleUpload(file) {
-  uploading.value = true
+  uploading.value = true;
   try {
-    const res = await advertisementApi.upload(file)
-    form.image_path = res.data.path
-    ElMessage({ message: '图片上传成功', type: 'success' })
+    const res = await advertisementApi.upload(file);
+    form.image_path = res.data.path;
+    ElMessage({ message: "图片上传成功", type: "success" });
   } catch (e) {
-    console.error(e)
+    console.error(e);
   } finally {
-    uploading.value = false
+    uploading.value = false;
   }
-  return false
+  return false;
 }
 
 async function handleSubmit() {
-  const valid = await formRef.value.validate().catch(() => false)
-  if (!valid) return
-  
-  submitting.value = true
+  const valid = await formRef.value.validate().catch(() => false);
+  if (!valid) return;
+
+  submitting.value = true;
   try {
     if (isEdit.value) {
-      await advertisementApi.update(editId.value, form)
-      ElMessage({ message: '广告更新成功', type: 'success' })
+      await advertisementApi.update(editId.value, form);
+      ElMessage({ message: "广告更新成功", type: "success" });
     } else {
-      await advertisementApi.create(form)
-      ElMessage({ message: '广告创建成功', type: 'success' })
+      await advertisementApi.create(form);
+      ElMessage({ message: "广告创建成功", type: "success" });
     }
-    dialogVisible.value = false
-    fetchData()
+    dialogVisible.value = false;
+    fetchData();
   } catch (e) {
-    console.error(e)
+    console.error(e);
   } finally {
-    submitting.value = false
+    submitting.value = false;
   }
 }
 
 async function handleDelete(id) {
   try {
-    await advertisementApi.delete(id)
-    ElMessage({ message: '广告删除成功', type: 'success' })
-    fetchData()
+    await advertisementApi.delete(id);
+    ElMessage({ message: "广告删除成功", type: "success" });
+    fetchData();
   } catch (e) {
-    console.error(e)
+    console.error(e);
   }
 }
 
-onMounted(fetchData)
+function handleDepartmentChange() {
+  if (sortMode.value) {
+    cancelSortMode();
+  }
+}
+
+// 排序模式相关
+function enterSortMode() {
+  if (filteredAds.value.length < 2) {
+    ElMessage.warning("至少需要2个广告才能排序");
+    return;
+  }
+  originalAds.value = JSON.parse(JSON.stringify(filteredAds.value));
+  sortMode.value = true;
+}
+
+function cancelSortMode() {
+  sortMode.value = false;
+  // 恢复原始顺序
+  fetchData();
+}
+
+function onDragStart(evt) {
+  // 拖拽开始
+}
+
+function onDragEnd(evt) {
+  // 拖拽结束
+}
+
+function onSortUpdate(evt) {
+  // 排序更新时触发
+}
+
+async function saveSortOrder() {
+  if (filteredAds.value.length === 0) {
+    sortMode.value = false;
+    return;
+  }
+
+  // 检查是否有变化
+  const hasChanged = filteredAds.value.some((ad, index) => {
+    return originalAds.value[index]?.id !== ad.id;
+  });
+
+  if (!hasChanged) {
+    ElMessage.info("顺序未发生变化");
+    sortMode.value = false;
+    return;
+  }
+
+  savingSort.value = true;
+  try {
+    const adIds = filteredAds.value.map((ad) => ad.id);
+    const departmentId =
+      filterDepartment.value || filteredAds.value[0]?.department_id;
+
+    await advertisementApi.reorder({
+      department_id: departmentId,
+      ad_ids: adIds,
+    });
+
+    ElMessage.success("排序保存成功");
+    sortMode.value = false;
+    fetchData();
+  } catch (e) {
+    console.error(e);
+  } finally {
+    savingSort.value = false;
+  }
+}
+
+// 排序历史相关
+function openSortHistoryDialog() {
+  sortHistoryVisible.value = true;
+  historyFilterDepartment.value = filterDepartment.value;
+  fetchSortHistory();
+}
+
+async function fetchSortHistory() {
+  historyLoading.value = true;
+  try {
+    const params = { limit: 20 };
+    if (historyFilterDepartment.value) {
+      params.department_id = historyFilterDepartment.value;
+    }
+    const res = await sortHistoryApi.getList(params);
+    sortHistory.value = res.data;
+  } catch (e) {
+    console.error(e);
+  } finally {
+    historyLoading.value = false;
+  }
+}
+
+function formatTime(timeStr) {
+  if (!timeStr) return "";
+  const date = new Date(timeStr);
+  return date.toLocaleString("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
+onMounted(fetchData);
 </script>
 
 <style lang="scss" scoped>
@@ -326,6 +604,36 @@ onMounted(fetchData)
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+// 排序模式提示
+.sort-mode-tip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  margin-bottom: 20px;
+  background: linear-gradient(
+    135deg,
+    rgba(212, 175, 55, 0.15),
+    rgba(184, 150, 46, 0.1)
+  );
+  border: 1px solid rgba(212, 175, 55, 0.3);
+  border-radius: 10px;
+
+  .tip-icon {
+    color: var(--gold-primary);
+    font-size: 18px;
+  }
+
+  span {
+    color: var(--text-secondary);
+    font-size: 14px;
+  }
+
+  .el-button {
+    margin-left: auto;
+  }
 }
 
 // 广告网格
@@ -340,23 +648,68 @@ onMounted(fetchData)
   border: 1px solid var(--border-color);
   border-radius: 12px;
   overflow: hidden;
-  transition: border-color 0.3s ease, box-shadow 0.3s ease, transform 0.3s ease;
-  
+  transition:
+    border-color 0.3s ease,
+    box-shadow 0.3s ease,
+    transform 0.3s ease;
+
   &:hover {
     border-color: rgba(212, 175, 55, 0.3);
     box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
     transform: translateY(-4px);
   }
-  
+
+  &.sort-mode {
+    cursor: grab;
+
+    &:active {
+      cursor: grabbing;
+    }
+
+    .drag-handle {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px;
+      background: linear-gradient(
+        135deg,
+        rgba(212, 175, 55, 0.2),
+        rgba(184, 150, 46, 0.1)
+      );
+      border-bottom: 1px solid rgba(212, 175, 55, 0.3);
+      color: var(--gold-primary);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: grab;
+
+      .el-icon {
+        font-size: 18px;
+      }
+
+      .sort-number {
+        background: var(--gold-primary);
+        color: var(--bg-primary);
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+      }
+    }
+  }
+
   .ad-image {
     position: relative;
     background: var(--bg-secondary);
-    
+
     .el-image {
       width: 100%;
       height: 100%;
     }
-    
+
     .ad-ratio {
       position: absolute;
       top: 10px;
@@ -369,7 +722,7 @@ onMounted(fetchData)
       font-weight: 600;
       color: var(--gold-primary);
     }
-    
+
     .ad-status {
       position: absolute;
       top: 10px;
@@ -380,16 +733,43 @@ onMounted(fetchData)
       font-size: 12px;
       font-weight: 500;
       color: #fff;
-      
+
       &.active {
         background: rgba(103, 194, 58, 0.9);
       }
     }
+
+    .sort-indicator {
+      position: absolute;
+      bottom: 10px;
+      right: 10px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 12px;
+      background: rgba(0, 0, 0, 0.7);
+      backdrop-filter: blur(4px);
+      border-radius: 20px;
+      color: var(--gold-primary);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s ease;
+
+      &:hover {
+        background: rgba(212, 175, 55, 0.3);
+        transform: scale(1.05);
+      }
+
+      .el-icon {
+        font-size: 14px;
+      }
+    }
   }
-  
+
   .ad-content {
     padding: 16px;
-    
+
     .ad-title {
       font-size: 15px;
       font-weight: 600;
@@ -399,31 +779,31 @@ onMounted(fetchData)
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    
+
     .ad-meta {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      
+
       .ad-dept {
         display: flex;
         align-items: center;
         gap: 4px;
         font-size: 13px;
         color: var(--text-muted);
-        
+
         .el-icon {
           color: var(--gold-primary);
         }
       }
-      
+
       .ad-sort {
         font-size: 12px;
         color: var(--text-muted);
       }
     }
   }
-  
+
   .ad-actions {
     display: flex;
     justify-content: flex-end;
@@ -432,6 +812,17 @@ onMounted(fetchData)
     border-top: 1px solid var(--border-color);
     background: var(--bg-secondary);
   }
+}
+
+// 拖拽样式
+:deep(.ghost) {
+  opacity: 0.5;
+  background: var(--gold-primary) !important;
+}
+
+:deep(.chosen) {
+  transform: scale(1.02);
+  box-shadow: 0 10px 40px rgba(212, 175, 55, 0.3);
 }
 
 // 上传区域
@@ -443,20 +834,20 @@ onMounted(fetchData)
     cursor: pointer;
     transition: all 0.3s ease;
     overflow: hidden;
-    
+
     &:hover {
       border-color: var(--gold-primary);
     }
-    
+
     &.has-image {
       border-style: solid;
-      
+
       .preview-image {
         width: 100%;
         height: 100%;
       }
     }
-    
+
     .upload-placeholder {
       height: 100%;
       display: flex;
@@ -465,18 +856,18 @@ onMounted(fetchData)
       justify-content: center;
       gap: 8px;
       color: var(--text-muted);
-      
+
       .el-icon {
         color: var(--gold-primary);
       }
-      
+
       .upload-hint {
         font-size: 12px;
         color: var(--text-muted);
       }
     }
   }
-  
+
   .remove-btn {
     margin-top: 8px;
   }
@@ -488,12 +879,12 @@ onMounted(fetchData)
     background: var(--bg-tertiary);
     border-color: var(--border-color);
     color: var(--text-secondary);
-    
+
     &:hover {
       color: var(--gold-primary);
     }
   }
-  
+
   :deep(.el-radio-button__original-radio:checked + .el-radio-button__inner) {
     background: var(--gold-gradient);
     border-color: var(--gold-primary);
@@ -508,5 +899,101 @@ onMounted(fetchData)
     color: var(--text-muted);
     margin-top: 4px;
   }
+}
+
+// 排序历史
+.sort-history-filter {
+  margin-bottom: 16px;
+}
+
+.sort-history-list {
+  max-height: 500px;
+  overflow-y: auto;
+}
+
+.history-item {
+  display: flex;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-bottom: 8px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  transition: all 0.3s ease;
+
+  &:hover {
+    border-color: rgba(212, 175, 55, 0.3);
+    background: rgba(212, 175, 55, 0.05);
+  }
+
+  .history-icon {
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(
+      135deg,
+      rgba(212, 175, 55, 0.2),
+      rgba(184, 150, 46, 0.1)
+    );
+    border-radius: 10px;
+    color: var(--gold-primary);
+    font-size: 20px;
+    flex-shrink: 0;
+  }
+
+  .history-content {
+    flex: 1;
+
+    .history-title {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 6px;
+
+      .ad-name {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--text-primary);
+      }
+
+      .position-change {
+        font-size: 13px;
+        color: var(--text-secondary);
+
+        .old-pos {
+          color: #f56c6c;
+          font-weight: 600;
+        }
+
+        .new-pos {
+          color: #67c23a;
+          font-weight: 600;
+        }
+      }
+    }
+
+    .history-meta {
+      display: flex;
+      gap: 16px;
+      font-size: 12px;
+      color: var(--text-muted);
+
+      span {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+
+        .el-icon {
+          color: var(--gold-primary);
+        }
+      }
+    }
+  }
+}
+
+.empty-history {
+  padding: 40px 0;
 }
 </style>
