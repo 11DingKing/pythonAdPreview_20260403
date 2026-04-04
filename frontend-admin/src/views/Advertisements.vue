@@ -17,10 +17,21 @@
             :value="dept.id"
           />
         </el-select>
-        <el-button type="primary" @click="openSortHistoryDialog">
+
+        <el-button
+          :type="sortMode ? 'warning' : 'default'"
+          @click="toggleSortMode"
+          :class="{ 'sort-mode-active': sortMode }"
+        >
+          <el-icon><Rank /></el-icon>
+          {{ sortMode ? "退出排序" : "排序模式" }}
+        </el-button>
+
+        <el-button @click="openSortHistoryDialog">
           <el-icon><Clock /></el-icon>
           排序历史
         </el-button>
+
         <el-button type="primary" @click="openDialog()">
           <el-icon><Plus /></el-icon>
           新建广告
@@ -28,38 +39,48 @@
       </div>
     </div>
 
-    <!-- 排序模式提示 -->
-    <div v-if="sortMode" class="sort-mode-tip">
-      <el-icon class="tip-icon"><InfoFilled /></el-icon>
-      <span>拖拽卡片调整顺序，完成后点击"保存排序"</span>
-      <el-button
-        type="primary"
-        size="small"
-        @click="saveSortOrder"
-        :loading="savingSort"
-      >
-        <el-icon><Check /></el-icon>
-        保存排序
-      </el-button>
-      <el-button size="small" @click="cancelSortMode"> 取消 </el-button>
+    <!-- 排序模式提示条 -->
+    <div v-if="sortMode" class="sort-mode-bar">
+      <div class="sort-mode-info">
+        <el-icon class="info-icon"><InfoFilled /></el-icon>
+        <span>当前处于排序模式，拖拽卡片调整播放顺序</span>
+      </div>
+      <div class="sort-mode-actions">
+        <el-button size="small" @click="cancelSortMode"> 取消 </el-button>
+        <el-button
+          type="primary"
+          size="small"
+          @click="saveSortOrder"
+          :loading="savingSort"
+        >
+          <el-icon><Check /></el-icon>
+          保存排序
+        </el-button>
+      </div>
     </div>
 
     <!-- 广告列表 -->
     <div class="ad-grid" v-if="filteredAds.length" v-loading="loading">
+      <!-- 排序模式 -->
       <Sortable
         :list="filteredAds"
         v-if="sortMode"
         item-key="id"
         :options="sortOptions"
-        @update="onSortUpdate"
-        @start="onDragStart"
-        @end="onDragEnd"
+        tag="div"
+        class="sortable-grid"
       >
         <template #item="{ element: ad, index }">
-          <div class="ad-card sort-mode">
-            <div class="drag-handle">
-              <el-icon><Rank /></el-icon>
-              <span class="sort-number">{{ index + 1 }}</span>
+          <div class="ad-card sort-mode-card">
+            <div class="card-header">
+              <div class="drag-handle">
+                <el-icon class="drag-icon"><Rank /></el-icon>
+                <span class="order-badge">{{ index + 1 }}</span>
+              </div>
+              <div class="card-title">{{ ad.title }}</div>
+              <div class="card-status" :class="{ active: ad.is_active }">
+                {{ ad.is_active ? "启用" : "禁用" }}
+              </div>
             </div>
             <div
               class="ad-image"
@@ -72,30 +93,33 @@
                 fit="contain"
               />
               <div class="ad-ratio">{{ ad.aspect_ratio }}</div>
-              <div class="ad-status" :class="{ active: ad.is_active }">
-                {{ ad.is_active ? "启用" : "禁用" }}
-              </div>
             </div>
-            <div class="ad-content">
-              <h4 class="ad-title">{{ ad.title }}</h4>
-              <div class="ad-meta">
-                <span class="ad-dept">
-                  <el-icon><OfficeBuilding /></el-icon>
-                  {{ ad.department_name }}
-                </span>
-              </div>
+            <div class="card-footer">
+              <span class="dept-name">
+                <el-icon><OfficeBuilding /></el-icon>
+                {{ ad.department_name }}
+              </span>
             </div>
           </div>
         </template>
       </Sortable>
 
+      <!-- 普通模式 -->
       <template v-else>
         <div
-          class="ad-card"
+          class="ad-card normal-card"
           v-for="(ad, index) in filteredAds"
           :key="ad.id"
-          @dblclick="enterSortMode"
         >
+          <div class="card-header">
+            <div class="order-badge normal-order">
+              {{ index + 1 }}
+            </div>
+            <div class="card-title">{{ ad.title }}</div>
+            <div class="card-status" :class="{ active: ad.is_active }">
+              {{ ad.is_active ? "启用" : "禁用" }}
+            </div>
+          </div>
           <div
             class="ad-image"
             :style="{ aspectRatio: ad.aspect_ratio.replace(':', '/') }"
@@ -107,42 +131,36 @@
               fit="contain"
             />
             <div class="ad-ratio">{{ ad.aspect_ratio }}</div>
-            <div class="ad-status" :class="{ active: ad.is_active }">
-              {{ ad.is_active ? "启用" : "禁用" }}
-            </div>
-            <div class="sort-indicator" @click.stop="enterSortMode">
-              <el-icon><Rank /></el-icon>
-              <span>{{ index + 1 }}</span>
-            </div>
           </div>
-          <div class="ad-content">
-            <h4 class="ad-title">{{ ad.title }}</h4>
-            <div class="ad-meta">
-              <span class="ad-dept">
-                <el-icon><OfficeBuilding /></el-icon>
-                {{ ad.department_name }}
-              </span>
-              <span class="ad-sort">排序: {{ ad.sort_order }}</span>
+          <div class="card-footer">
+            <span class="dept-name">
+              <el-icon><OfficeBuilding /></el-icon>
+              {{ ad.department_name }}
+            </span>
+            <div class="card-actions">
+              <el-button
+                type="primary"
+                link
+                size="small"
+                @click="openDialog(ad)"
+              >
+                <el-icon><Edit /></el-icon>
+                编辑
+              </el-button>
+              <el-popconfirm
+                title="确定删除该广告吗？"
+                confirm-button-text="确定"
+                cancel-button-text="取消"
+                @confirm="handleDelete(ad.id)"
+              >
+                <template #reference>
+                  <el-button type="danger" link size="small">
+                    <el-icon><Delete /></el-icon>
+                    删除
+                  </el-button>
+                </template>
+              </el-popconfirm>
             </div>
-          </div>
-          <div class="ad-actions">
-            <el-button type="primary" link @click="openDialog(ad)">
-              <el-icon><Edit /></el-icon>
-              编辑
-            </el-button>
-            <el-popconfirm
-              title="确定删除该广告吗？"
-              confirm-button-text="确定"
-              cancel-button-text="取消"
-              @confirm="handleDelete(ad.id)"
-            >
-              <template #reference>
-                <el-button type="danger" link>
-                  <el-icon><Delete /></el-icon>
-                  删除
-                </el-button>
-              </template>
-            </el-popconfirm>
           </div>
         </div>
       </template>
@@ -326,7 +344,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, watch } from "vue";
+import { ref, reactive, computed, onMounted } from "vue";
 import { departmentApi, advertisementApi, sortHistoryApi } from "../api";
 import { ElMessage } from "element-plus";
 import { Sortable } from "sortablejs-vue3";
@@ -351,7 +369,7 @@ const sortOptions = {
   handle: ".drag-handle",
   ghostClass: "ghost",
   chosenClass: "chosen",
-  animation: 150,
+  animation: 200,
 };
 
 // 排序历史相关
@@ -495,6 +513,14 @@ function handleDepartmentChange() {
 }
 
 // 排序模式相关
+function toggleSortMode() {
+  if (sortMode.value) {
+    cancelSortMode();
+  } else {
+    enterSortMode();
+  }
+}
+
 function enterSortMode() {
   if (filteredAds.value.length < 2) {
     ElMessage.warning("至少需要2个广告才能排序");
@@ -506,20 +532,7 @@ function enterSortMode() {
 
 function cancelSortMode() {
   sortMode.value = false;
-  // 恢复原始顺序
   fetchData();
-}
-
-function onDragStart(evt) {
-  // 拖拽开始
-}
-
-function onDragEnd(evt) {
-  // 拖拽结束
-}
-
-function onSortUpdate(evt) {
-  // 排序更新时触发
 }
 
 async function saveSortOrder() {
@@ -528,7 +541,6 @@ async function saveSortOrder() {
     return;
   }
 
-  // 检查是否有变化
   const hasChanged = filteredAds.value.some((ad, index) => {
     return originalAds.value[index]?.id !== ad.id;
   });
@@ -604,43 +616,60 @@ onMounted(fetchData);
   display: flex;
   align-items: center;
   gap: 12px;
+
+  .sort-mode-active {
+    background: linear-gradient(135deg, #e6a23c, #d4af37);
+    border-color: #d4af37;
+    color: #fff;
+  }
 }
 
-// 排序模式提示
-.sort-mode-tip {
+// 排序模式提示条
+.sort-mode-bar {
   display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: 12px;
   padding: 12px 20px;
   margin-bottom: 20px;
   background: linear-gradient(
     135deg,
-    rgba(212, 175, 55, 0.15),
-    rgba(184, 150, 46, 0.1)
+    rgba(230, 162, 60, 0.15),
+    rgba(212, 175, 55, 0.1)
   );
-  border: 1px solid rgba(212, 175, 55, 0.3);
+  border: 1px solid rgba(230, 162, 60, 0.4);
   border-radius: 10px;
 
-  .tip-icon {
-    color: var(--gold-primary);
-    font-size: 18px;
+  .sort-mode-info {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    .info-icon {
+      color: #e6a23c;
+      font-size: 18px;
+    }
+
+    span {
+      color: var(--text-secondary);
+      font-size: 14px;
+    }
   }
 
-  span {
-    color: var(--text-secondary);
-    font-size: 14px;
-  }
-
-  .el-button {
-    margin-left: auto;
+  .sort-mode-actions {
+    display: flex;
+    gap: 8px;
   }
 }
 
 // 广告网格
 .ad-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   gap: 20px;
+}
+
+.sortable-grid {
+  display: contents;
 }
 
 .ad-card {
@@ -656,10 +685,46 @@ onMounted(fetchData);
   &:hover {
     border-color: rgba(212, 175, 55, 0.3);
     box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
-    transform: translateY(-4px);
+    transform: translateY(-2px);
   }
 
-  &.sort-mode {
+  // 卡片头部
+  .card-header {
+    display: flex;
+    align-items: center;
+    padding: 12px 16px;
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border-color);
+
+    .card-title {
+      flex: 1;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin: 0 12px;
+    }
+
+    .card-status {
+      padding: 3px 10px;
+      background: rgba(144, 147, 153, 0.2);
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 500;
+      color: #909399;
+      flex-shrink: 0;
+
+      &.active {
+        background: rgba(103, 194, 58, 0.15);
+        color: #67c23a;
+      }
+    }
+  }
+
+  // 排序模式卡片
+  &.sort-mode-card {
     cursor: grab;
 
     &:active {
@@ -669,41 +734,49 @@ onMounted(fetchData);
     .drag-handle {
       display: flex;
       align-items: center;
-      justify-content: center;
-      gap: 8px;
-      padding: 10px;
-      background: linear-gradient(
-        135deg,
-        rgba(212, 175, 55, 0.2),
-        rgba(184, 150, 46, 0.1)
-      );
-      border-bottom: 1px solid rgba(212, 175, 55, 0.3);
-      color: var(--gold-primary);
-      font-size: 14px;
-      font-weight: 600;
+      gap: 6px;
+      padding: 4px 10px;
+      background: linear-gradient(135deg, #e6a23c, #d4af37);
+      border-radius: 6px;
+      color: #fff;
       cursor: grab;
+      flex-shrink: 0;
 
-      .el-icon {
-        font-size: 18px;
+      .drag-icon {
+        font-size: 16px;
       }
 
-      .sort-number {
-        background: var(--gold-primary);
-        color: var(--bg-primary);
-        width: 24px;
-        height: 24px;
-        border-radius: 50%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 12px;
+      .order-badge {
+        font-size: 13px;
+        font-weight: 700;
+        min-width: 20px;
+        text-align: center;
       }
+    }
+  }
+
+  // 普通模式卡片
+  &.normal-card {
+    .order-badge.normal-order {
+      width: 28px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--gold-primary);
+      flex-shrink: 0;
     }
   }
 
   .ad-image {
     position: relative;
     background: var(--bg-secondary);
+    aspect-ratio: 16/9;
 
     .el-image {
       width: 100%;
@@ -722,107 +795,48 @@ onMounted(fetchData);
       font-weight: 600;
       color: var(--gold-primary);
     }
+  }
 
-    .ad-status {
-      position: absolute;
-      top: 10px;
-      right: 10px;
-      padding: 4px 10px;
-      background: rgba(144, 147, 153, 0.9);
-      border-radius: 6px;
-      font-size: 12px;
-      font-weight: 500;
-      color: #fff;
+  // 卡片底部
+  .card-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+    background: var(--bg-secondary);
+    border-top: 1px solid var(--border-color);
 
-      &.active {
-        background: rgba(103, 194, 58, 0.9);
-      }
-    }
-
-    .sort-indicator {
-      position: absolute;
-      bottom: 10px;
-      right: 10px;
+    .dept-name {
       display: flex;
       align-items: center;
       gap: 4px;
-      padding: 6px 12px;
-      background: rgba(0, 0, 0, 0.7);
-      backdrop-filter: blur(4px);
-      border-radius: 20px;
-      color: var(--gold-primary);
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.3s ease;
-
-      &:hover {
-        background: rgba(212, 175, 55, 0.3);
-        transform: scale(1.05);
-      }
+      font-size: 13px;
+      color: var(--text-muted);
 
       .el-icon {
+        color: var(--gold-primary);
         font-size: 14px;
       }
     }
-  }
 
-  .ad-content {
-    padding: 16px;
-
-    .ad-title {
-      font-size: 15px;
-      font-weight: 600;
-      color: var(--text-primary);
-      margin-bottom: 10px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .ad-meta {
+    .card-actions {
       display: flex;
-      justify-content: space-between;
-      align-items: center;
-
-      .ad-dept {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        font-size: 13px;
-        color: var(--text-muted);
-
-        .el-icon {
-          color: var(--gold-primary);
-        }
-      }
-
-      .ad-sort {
-        font-size: 12px;
-        color: var(--text-muted);
-      }
+      gap: 4px;
     }
-  }
-
-  .ad-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    padding: 12px 16px;
-    border-top: 1px solid var(--border-color);
-    background: var(--bg-secondary);
   }
 }
 
 // 拖拽样式
 :deep(.ghost) {
-  opacity: 0.5;
-  background: var(--gold-primary) !important;
+  opacity: 0.4;
+  background: rgba(212, 175, 55, 0.1) !important;
+  border: 2px dashed var(--gold-primary) !important;
 }
 
 :deep(.chosen) {
   transform: scale(1.02);
-  box-shadow: 0 10px 40px rgba(212, 175, 55, 0.3);
+  box-shadow: 0 12px 40px rgba(212, 175, 55, 0.4);
+  border-color: var(--gold-primary) !important;
 }
 
 // 上传区域
